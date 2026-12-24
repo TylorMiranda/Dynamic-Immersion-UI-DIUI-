@@ -1,0 +1,69 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        run: |
+          g++ -std=c++23 -Isrc -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_core.cpp -o test_core
+          ./test_core
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - uses: actions/cache@v4
+        with:
+          path: C:\Users\runneradmin\AppData\Local\.xmake\packages
+          key: xmake-${{ runner.os }}-${{ hashFiles('xmake.lua', 'lib/commonlibsse-ng/xmake.lua') }}
+
+      - name: Configure
+        run: xmake config -y -m releasedbg --skyrim_se=y --skyrim_ae=y
+
+      - name: Build
+        run: xmake build -y -v DIUI
+
+      - name: Package for MO2 and Vortex
+        shell: pwsh
+        run: |
+          $out = "package/SKSE/Plugins"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $dll = Get-ChildItem -Recurse build -Filter DIUI.dll | Select-Object -First 1
+          if (-not $dll) { throw "DIUI.dll was not built" }
+          Copy-Item $dll.FullName $out
+          Compress-Archive -Path package/* -DestinationPath DIUI.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DIUI
+          path: |
+            DIUI.zip
+            build/**/DIUI.pdb
+
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          tag_name: latest
+          name: Dynamic Immersion UI (latest build)
+          body: "Automatic build from ${{ github.sha }}. Install DIUI.zip with MO2 or Vortex."
+          prerelease: true
+          files: DIUI.zip
