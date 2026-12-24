@@ -128,18 +128,16 @@ namespace DIUI::Core
 
 	struct Choice
 	{
-		bool       on{ true };  // off: DIUI leaves the element to the game or its own mod
 		Mode       mode{ Mode::kDynamic };
 		Situations situations{ 0 };
 
 		friend constexpr bool operator==(const Choice&, const Choice&) = default;
 	};
 
-	// "On, Dynamic, InCombat, HealthNotFull"
+	// "Dynamic, InCombat, HealthNotFull"
 	[[nodiscard]] inline std::string ToText(const Choice& a_choice)
 	{
-		std::string text = a_choice.on ? "On, " : "Off, ";
-		text += kModeKeys[static_cast<std::size_t>(a_choice.mode)];
+		std::string text{ kModeKeys[static_cast<std::size_t>(a_choice.mode)] };
 		for (std::size_t i = 0; i < kSituationCount; ++i) {
 			if (a_choice.situations & (1u << i)) {
 				text += ", ";
@@ -159,11 +157,6 @@ namespace DIUI::Core
 			const auto comma = a_text.find(',');
 			const auto word = Trim(a_text.substr(0, comma));
 			if (field == 0) {
-				if (!IEquals(word, "On") && !IEquals(word, "Off")) {
-					return std::nullopt;
-				}
-				choice.on = IEquals(word, "On");
-			} else if (field == 1) {
 				for (std::size_t i = 0; i < kModeKeys.size(); ++i) {
 					if (IEquals(word, kModeKeys[i])) {
 						choice.mode = static_cast<Mode>(i);

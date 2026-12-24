@@ -19,6 +19,9 @@ namespace DIUI
 		// Only what the player changed. Includes elements that aren't on screen this session.
 		std::unordered_map<std::string, Core::Choice> choices;
 
+		// HUD mods whose DLLs may not write to the UI while DIUI runs.
+		std::vector<std::string> overridden{ "ImmersiveHUD.dll" };
+
 		void Load();
 		void Save() const;
 	};

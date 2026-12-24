@@ -33,6 +33,18 @@ namespace DIUI
 		times.out = GetFloat(ini, "fFadeOut", times.out, 0.0f, 10.0f);
 		linger = GetFloat(ini, "fLinger", linger, 0.0f, 60.0f);
 
+		if (const auto text = ini.Get("General", "sOverrideMods")) {
+			overridden.clear();
+			std::string_view rest = *text;
+			while (!rest.empty()) {
+				const auto comma = rest.find(',');
+				if (const auto name = Core::Trim(rest.substr(0, comma)); !name.empty()) {
+					overridden.emplace_back(name);
+				}
+				rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+			}
+		}
+
 		for (std::size_t i = 0; i < keys.size(); ++i) {
 			if (const auto text = ini.Get("Hotkeys", "iKey" + std::to_string(i + 1))) {
 				std::from_chars(text->data(), text->data() + text->size(), keys[i]);
@@ -57,7 +69,11 @@ namespace DIUI
 		}
 		file << "; Written by Dynamic Immersion UI. Edit in game: SKSE Menu Framework > Dynamic Immersion UI.\n"
 			 << "[General]\nbEnabled = " << (enabled ? 1 : 0) << "\nfFadeIn = " << times.in << "\nfShow = " << times.show
-			 << "\nfFadeOut = " << times.out << "\nfLinger = " << linger << "\n\n[Hotkeys]\n";
+			 << "\nfFadeOut = " << times.out << "\nfLinger = " << linger << "\n; DLLs of other HUD mods that DIUI overrides, separated by commas\nsOverrideMods = ";
+		for (std::size_t i = 0; i < overridden.size(); ++i) {
+			file << (i ? ", " : "") << overridden[i];
+		}
+		file << "\n\n[Hotkeys]\n";
 		for (std::size_t i = 0; i < keys.size(); ++i) {
 			file << "iKey" << i + 1 << " = " << keys[i] << '\n';
 		}

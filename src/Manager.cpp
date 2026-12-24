@@ -1,5 +1,8 @@
 #include "Manager.h"
 
+#include "Overlay.h"
+#include "Override.h"
+
 namespace DIUI
 {
 	using Core::Mode;
@@ -8,8 +11,9 @@ namespace DIUI
 	namespace
 	{
 		constexpr float kMaxStep = 0.1f;         // time spent in menus doesn't count as time shown
-		constexpr float kScanInterval = 2.0f;
-		constexpr float kFastScanInterval = 0.15f;  // TrueHUD makes and removes bars all the time
+		constexpr float kScanInterval = 0.15f;  // top level only: catches widgets that appear mid-game
+		constexpr float kDeepInterval = 4.0f;   // every part of every element
+		constexpr auto  kFoundPath = "Data/SKSE/Plugins/DIUI_Found.txt";
 		constexpr float kContentInterval = 0.5f;
 		constexpr float kContentTime = 5.0f;
 		constexpr int   kMaxPartDepth = 3;
@@ -123,13 +127,15 @@ namespace DIUI
 
 		auto element = std::make_unique<Element>();
 		element->id = id;
+		element->name = a_name;
 		element->origin = a_file;
 		element->kind = Core::Classify(a_menu, a_path, a_name, a_file);
 		element->label = element->kind.label;
 		element->parent = a_parent;
 		if (a_parent) {
 			element->kind.set = a_parent->kind.set;
-			element->label = Core::Readable(a_name);
+			const auto region = a_menu == Core::kOverlayMenu ? Core::ParseRegion(a_name) : std::nullopt;
+			element->label = region ? Core::WindowLabel(*region) : Core::Readable(a_name);
 			element->automatic.mode = Mode::kWithParent;
 		}
 		element->automatic.situations = element->kind.situations;
@@ -147,6 +153,7 @@ namespace DIUI
 		}
 		const auto raw = element.get();
 		_byId.emplace(id, raw);
+		_foundChanged = true;
 		if (a_parent) {
 			a_parent->parts.push_back(raw);
 		}
@@ -207,16 +214,23 @@ namespace DIUI
 		std::erase_if(_movies, [](const auto& a_movie) { return !a_movie->alive; });
 	}
 
-	void Manager::Scan(Movie& a_movie)
+	void Manager::Scan(Movie& a_movie, bool a_deep)
 	{
-		RE::GFxValue root;
-		if (!a_movie.view->GetVariable(&root, "_root") || !root.IsDisplayObject()) {
-			return;
-		}
 		++_scan;
 		_budget = kScanBudget;
-		Walk(a_movie, root, "/", "/", a_movie.menu, Core::FileStem(Text(root, "_url")), nullptr, 0);
-		std::erase_if(a_movie.clips, [&](const auto& a_clip) { return a_clip->seen != _scan; });
+		_deep = a_deep;
+		// _root, and any movie that was loaded on a level above it.
+		for (const auto level : { "_root", "_level1", "_level2", "_level3" }) {
+			RE::GFxValue root;
+			if (!a_movie.view->GetVariable(&root, level) || !root.IsDisplayObject()) {
+				continue;
+			}
+			const bool base = level == "_root"sv;
+			Walk(a_movie, root, base ? "/" : level, base ? "/"s : "/"s + level, a_movie.menu, Core::FileStem(Text(root, "_url")), nullptr, 0);
+		}
+		if (_budget >= 0) {  // an unfinished walk proves nothing about what is gone
+			std::erase_if(a_movie.clips, [&](const auto& a_clip) { return a_clip->seen != _scan && (a_deep || !a_clip->part); });
+		}
 	}
 
 	void Manager::Walk(Movie& a_movie, RE::GFxValue& a_clip, const std::string& a_target, const std::string& a_path, const std::string& a_name, const std::string& a_file, Element* a_parent, int a_depth)
@@ -238,6 +252,7 @@ namespace DIUI
 			}
 		}
 
+		bool isNew = false;
 		if (element) {
 			const auto it = std::ranges::find_if(a_movie.clips, [&](const auto& a_known) { return a_known->target == a_target; });
 			if (it != a_movie.clips.end()) {
@@ -249,24 +264,27 @@ namespace DIUI
 				clip->value = a_clip;
 				clip->element = element;
 				clip->seen = _scan;
+				clip->part = a_parent != nullptr;
+				isNew = true;
 				a_movie.clips.push_back(std::move(clip));
 			}
 			// Numbered clips come and go too quickly for settings on their parts to be useful.
-			if (a_depth >= kMaxPartDepth || a_path.ends_with('#')) {
+			if (a_depth >= kMaxPartDepth || a_path.ends_with('#') || (!_deep && !isNew)) {
 				return;
 			}
 		}
 
+		int unnamed = 0;
 		for (auto& child : Children(a_clip, a_target)) {
-			if (Core::IsAnonymous(child.name)) {
-				continue;
-			}
 			auto file = Core::FileStem(Text(child.value, "_url"));
 			if (file.empty()) {
 				file = a_file;
 			}
 			auto name = Core::StableName(child.name);
-			if (name == "#") {
+			if (Core::IsAnonymous(child.name)) {
+				// Flash numbers these as it makes them. Their order inside the parent is the same every time.
+				name = file != a_file ? file : "Unnamed_" + std::to_string(++unnamed) + "_part";
+			} else if (name == "#") {
 				// SkyUI numbers its widgets by load order, so the file name is the only steady name they have.
 				name = file != a_file ? file : NumberedName(a_movie.menu, child.value);
 			}
@@ -307,7 +325,8 @@ namespace DIUI
 			const auto& choice = element.choice;
 			const bool  fast = element.kind.flags & Core::kFast;
 			bool        show = true;
-			bool        asked = false;  // shown because of a situation or a key, not just left to its owner
+			bool        asked = false;  // shown because of a situation, a key or Always Showing
+			const bool  owner = choice.mode == Mode::kDynamic && (choice.situations & Bit(Situation::kOwnerDecides));
 
 			switch (choice.mode) {
 			case Mode::kAlwaysOff:
@@ -329,7 +348,7 @@ namespace DIUI
 					}
 					// A key press is timed exactly, so it doesn't start the linger.
 					asked = element.linger > 0.0f || _peeks[static_cast<std::size_t>(element.kind.set)].Active();
-					show = asked || (choice.situations & Bit(Situation::kOwnerDecides));
+					show = asked || owner;
 				}
 				break;
 			default:
@@ -342,7 +361,8 @@ namespace DIUI
 			element.opacity = element.fader.Opacity();
 			// Keep holding it up through the fade out, or the owner's own hiding would cut the fade short.
 			if (asked) {
-				element.raise = (element.kind.flags & Core::kRaise) != 0;
+				// DIUI's decision beats whatever faded it out, unless its owner was asked to decide.
+				element.raise = !owner || (element.kind.flags & Core::kRaise);
 			} else if (element.fader.Hidden() || show) {
 				element.raise = false;
 			}
@@ -352,8 +372,7 @@ namespace DIUI
 	void Manager::Apply(Clip& a_clip)
 	{
 		auto& element = *a_clip.element;
-		++element.clips;
-		if (!element.choice.on || element.choice.mode == Mode::kWithParent) {
+		if (element.choice.mode == Mode::kWithParent) {
 			Release(a_clip);
 			return;
 		}
@@ -427,15 +446,28 @@ namespace DIUI
 		bool scanned = false;  // one movie per frame
 		for (const auto& movie : _movies) {
 			movie->scanTimer -= delta;
+			movie->deepTimer -= delta;
 			if (movie->scanTimer <= 0.0f && !scanned) {
-				movie->scanTimer = movie->menu == "TrueHUD"sv ? kFastScanInterval : kScanInterval;
-				Scan(*movie);
+				movie->scanTimer = kScanInterval;
+				const bool deep = movie->deepTimer <= 0.0f;
+				if (deep) {
+					movie->deepTimer = kDeepInterval;
+				}
+				Scan(*movie, deep);
 				scanned = true;
 			}
 		}
-		// Elements are still listed while paused, so they can be set up first.
-		if (!settings.enabled || !standDown.empty()) {
+		_foundTimer -= delta;
+		if (_foundChanged && _foundTimer <= 0.0f) {
+			_foundTimer = 10.0f;
+			_foundChanged = false;
+			SaveFound();
+		}
+
+		Override::Tick(settings.enabled);
+		if (!settings.enabled) {
 			ReleaseAll();
+			Overlay::Release();
 			return;
 		}
 
@@ -449,12 +481,73 @@ namespace DIUI
 		Decide(delta);
 		for (const auto& movie : _movies) {
 			for (const auto& clip : movie->clips) {
-				Apply(*clip);
+				++clip->element->clips;
 			}
 		}
+		Overlay::Sync(*this, delta);
 		for (auto& peek : _peeks) {
 			peek.Update(delta);
 		}
+	}
+
+	// The last moment before a movie is drawn, so nothing another mod wrote this frame gets on screen.
+	void Manager::BeforeDisplay(RE::GFxMovieView* a_view)
+	{
+		const auto lock = Lock();
+		if (!settings.enabled) {
+			return;
+		}
+		const auto it = std::ranges::find_if(_movies, [&](const auto& a_movie) { return a_movie->view.get() == a_view; });
+		if (it != _movies.end()) {
+			for (const auto& clip : (*it)->clips) {
+				Apply(*clip);
+			}
+		}
+	}
+
+	// Loot lists, oxygen meters, boss bars and the like only exist while they are needed.
+	// Everything found once stays listed, so it can be set up at any time.
+	void Manager::SaveFound()
+	{
+		std::ofstream file{ kFoundPath, std::ios::trunc };
+		for (const auto& element : _elements) {  // parents always come before their parts
+			file << element->id << '\t' << element->name << '\t' << element->origin << '\t' << (element->parent ? element->parent->id : "") << '\n';
+		}
+	}
+
+	void Manager::LoadFound()
+	{
+		const auto    lock = Lock();
+		std::ifstream file{ kFoundPath };
+		std::string   line;
+		while (std::getline(file, line)) {
+			std::array<std::string, 4> field;
+			std::size_t                at = 0;
+			for (const char ch : line) {
+				if (ch == '\t') {
+					if (++at == field.size()) {
+						break;
+					}
+				} else if (ch != '\r') {
+					field[at] += ch;
+				}
+			}
+			const auto colon = field[0].find(":/");
+			if (at != 3 || colon == std::string::npos) {
+				continue;
+			}
+			Element* parent = nullptr;
+			if (!field[3].empty()) {
+				const auto it = _byId.find(field[3]);
+				if (it == _byId.end()) {
+					continue;
+				}
+				parent = it->second;
+			}
+			Find(field[0].substr(0, colon), field[0].substr(colon + 1), field[1], field[2], parent);
+		}
+		_foundChanged = false;
+		REX::INFO("{} elements known from earlier sessions", _elements.size());
 	}
 
 	void Manager::OnKey(std::uint32_t a_code)
@@ -463,7 +556,7 @@ namespace DIUI
 			return;
 		}
 		const auto lock = Lock();
-		if (!settings.enabled || !standDown.empty()) {
+		if (!settings.enabled) {
 			return;
 		}
 		for (std::size_t i = 0; i < settings.keys.size(); ++i) {

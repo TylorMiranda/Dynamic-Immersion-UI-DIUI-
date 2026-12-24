@@ -52,10 +52,26 @@ int main()
 		CHECK(track.Observe(0.0) == 0.0);    // the owner faded it out
 		CHECK(track.Target(1.0f, false) == 0.0);
 		CHECK(track.Target(1.0f, true) == 100.0);
+		(void)track.Observe(37.0);  // caught in the middle of someone else's fade
+		CHECK(track.Target(1.0f, true) == 100.0);
+		(void)track.Observe(0.0);
 		track.Wrote(100.0);
 		CHECK(track.Observe(100.0) == 0.0);  // still remembers what to hand back
 		track.Release();
 		CHECK(track.Observe(100.0) == 100.0);
+	}
+	{  // overlay windows
+		const Region window{ 40, 85, 60, 98 };
+		CHECK(ParseRegion(RegionKey(window))->Near(window) && !ParseRegion("Compass"));
+		CHECK(WindowLabel(window) == "Bottom centre window (50%, 91%)");
+		CHECK(window.Near({ 41, 84, 61, 99 }));
+		CHECK(!window.Near({ 5, 85, 25, 98 }));
+		CHECK((Region{ 0, 0, 100, 100 }).FullScreen() && !window.FullScreen());
+		CHECK(Classify("Overlay", "/SpellHotbar", "SpellHotbar", "SpellHotbar.dll").situations == Bits(kWeaponOut));
+		CHECK(Classify("Overlay", "/SkyrimPartySheet", "SkyrimPartySheet", "").set == Set::kCompanions);
+		CHECK(Classify("Overlay", "/MaxsuDetectionMeter", "MaxsuDetectionMeter", "").situations == Bits(kOwnerDecides));
+		CHECK(Classify("Overlay", "/Mystery", "Mystery", "").situations == Bits(kOwnerDecides));
+		CHECK(IsOffLimitsOverlay("TweenMenuOverhaul") && IsOffLimitsOverlay("CommunityShaders") && !IsOffLimitsOverlay("SpellHotbar"));
 	}
 	{  // names
 		CHECK(StableName("InfoBar_1048576") == "InfoBar_#");
@@ -94,7 +110,7 @@ int main()
 		CHECK(Sits("HUD Menu", "/WidgetContainer/zzz", "zzz", "zzz") == Bits(kContentChanged));
 	}
 	{  // settings survive a round trip through the INI, including odd ids
-		const Choice choice{ false, Mode::kDynamic, Bits(kInCombat, kFollowerHurt) };
+		const Choice choice{ Mode::kDynamic, Bits(kInCombat, kFollowerHurt) };
 		std::istringstream file{ "[Elements]\nTrueHUD:/TrueHUD/InfoBar_# = " + ToText(choice) + "\n" };
 		Ini ini;
 		ini.Load(file);
@@ -102,8 +118,7 @@ int main()
 		CHECK(text.has_value());
 		CHECK(text && ParseChoice(*text) == choice);
 		CHECK(!ParseChoice("nonsense"));
-		CHECK(!ParseChoice("On"));
-		CHECK(ParseChoice("on, alwaysoff, SomethingNew")->mode == Mode::kAlwaysOff);
+		CHECK(ParseChoice("alwaysoff, SomethingNew")->mode == Mode::kAlwaysOff);
 	}
 	std::cout << (failures ? "FAILED\n" : "all core tests passed\n");
 	return failures ? 1 : 0;

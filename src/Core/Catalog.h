@@ -12,6 +12,12 @@
 
 namespace DIUI::Core
 {
+	// Stands in for a menu name for widgets that mods draw themselves, outside the game's UI.
+	inline constexpr std::string_view kOverlayMenu = "Overlay";
+
+	// DLLs that draw with the same tools but are not gameplay widgets: renderers, settings pages, the Tween menu.
+	[[nodiscard]] inline bool IsOffLimitsOverlay(std::string_view a_module);
+
 	enum Flags : std::uint8_t
 	{
 		kNoFlags = 0,
@@ -146,6 +152,18 @@ namespace DIUI::Core
 		return false;
 	}
 
+	inline bool IsOffLimitsOverlay(std::string_view a_module)
+	{
+		static constexpr std::string_view kDenied[]{ "DIUI", "SKSEMenuFramework", "*Tween*", "CommunityShaders*", "OpenShaders*", "LTBL*", "ReShade*", "*Upscal*",
+			"*ENB*", "SSEDisplayTweaks", "*PhotoMode*", "*Console*", "*Modex*", "CatMenu*", "FluidPhysics" };
+		for (const auto pattern : kDenied) {
+			if (Glob(pattern, a_module)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	namespace detail
 	{
 		struct Rule
@@ -233,8 +251,10 @@ namespace DIUI::Core
 
 		// Tried in order against the clip name and the SWF file name, lower case.
 		inline constexpr Keyword kKeywords[]{
+			{ "detectionmeter", Set::kCombat, kOwner, 0 },
 			{ "followerstats", Set::kCompanions, kOwner, 0 },
 			{ "follower", Set::kCompanions, Bits(kFollowerHurt), 0 },
+			{ "partysheet", Set::kCompanions, Bits(kFollowerHurt, kInCombat), 0 },
 			{ "party", Set::kCompanions, Bits(kFollowerHurt), 0 },
 			{ "loot", Set::kMessages, kOwner, 0 },
 			{ "btps", Set::kMessages, kOwner, 0 },
@@ -305,6 +325,9 @@ namespace DIUI::Core
 			if (haystack.find(entry.word) != std::string::npos) {
 				return { Readable(a_name), entry.set, entry.situations, static_cast<std::uint8_t>(entry.flags), true };
 			}
+		}
+		if (a_menu == kOverlayMenu) {
+			return { Readable(a_name), Set::kOther, Bits(Situation::kOwnerDecides), kNoFlags, false };
 		}
 		return { Readable(a_name), Set::kOther, Bits(Situation::kContentChanged), kNoFlags, false };
 	}

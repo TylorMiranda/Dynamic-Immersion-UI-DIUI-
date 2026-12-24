@@ -11,7 +11,8 @@ namespace DIUI
 	{
 		std::string           id;      // "<menu>:<path>", stable between sessions
 		std::string           label;   // shown in the menu
-		std::string           origin;  // SWF it comes from
+		std::string           name;    // as the scanner saw it
+		std::string           origin;  // SWF or DLL it comes from
 		Core::Kind            kind;
 		Core::Choice          automatic;  // what DIUI picked
 		Core::Choice          choice;     // what is in effect
@@ -37,6 +38,8 @@ namespace DIUI
 		[[nodiscard]] std::unique_lock<std::mutex> Lock() { return std::unique_lock{ _mutex }; }
 
 		void Tick();
+		void BeforeDisplay(RE::GFxMovieView* a_view);
+		void LoadFound();
 		void OnKey(std::uint32_t a_code);
 		void Reset();
 
@@ -47,7 +50,10 @@ namespace DIUI
 		[[nodiscard]] Core::Situations                              Now() const { return _now; }
 
 		Settings    settings;
-		std::string standDown;  // not empty: why DIUI is keeping its hands off
+		std::string overriding;  // other HUD mods being overridden, for the menu
+
+		// For the overlay code, which keeps its own windows. Lock() held.
+		Element* Find(const std::string& a_menu, const std::string& a_path, const std::string& a_name, const std::string& a_file, Element* a_parent);
 
 	private:
 		struct Clip
@@ -60,6 +66,7 @@ namespace DIUI
 			bool               held{ false };
 			std::uint64_t      content{ 0 };
 			std::uint32_t      seen{ 0 };
+			bool               part{ false };
 		};
 
 		struct Movie
@@ -68,13 +75,14 @@ namespace DIUI
 			RE::GPtr<RE::GFxMovieView>         view;   // must outlive the clips
 			std::vector<std::unique_ptr<Clip>> clips;  // destroyed before view
 			float                              scanTimer{ 0.0f };
+			float                              deepTimer{ 0.0f };
 			bool                               alive{ false };
 		};
 
 		void     SyncMovies();
-		void     Scan(Movie& a_movie);
+		void     Scan(Movie& a_movie, bool a_deep);
 		void     Walk(Movie& a_movie, RE::GFxValue& a_clip, const std::string& a_target, const std::string& a_path, const std::string& a_name, const std::string& a_file, Element* a_parent, int a_depth);
-		Element* Find(const std::string& a_menu, const std::string& a_path, const std::string& a_name, const std::string& a_file, Element* a_parent);
+		void     SaveFound();
 		void     Decide(float a_delta);
 		void     Apply(Clip& a_clip);
 		void     Release(Clip& a_clip);
@@ -92,6 +100,9 @@ namespace DIUI
 		std::chrono::steady_clock::time_point      _last;
 		std::uint32_t                              _scan{ 0 };
 		int                                        _budget{ 0 };
+		bool                                       _deep{ true };
+		bool                                       _foundChanged{ false };
+		float                                      _foundTimer{ 0.0f };
 		float                                      _contentTimer{ 0.0f };
 	};
 }

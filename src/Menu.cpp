@@ -56,14 +56,12 @@ namespace DIUI::Menu
 			return true;
 		}
 
-		bool Banner(const Manager& a_manager)
+		void Banner(const Manager& a_manager)
 		{
-			if (a_manager.standDown.empty()) {
-				return false;
+			if (!a_manager.overriding.empty()) {
+				ui::TextWrapped("Overriding: %s", a_manager.overriding.c_str());
+				ui::Separator();
 			}
-			ui::TextWrapped("%s", a_manager.standDown.c_str());
-			ui::Separator();
-			return true;
 		}
 
 		std::string Summary(const Core::Choice& a_choice)
@@ -126,15 +124,9 @@ namespace DIUI::Menu
 				open = ui::TreeNodeEx("##parts", 0, "%s", a_element.label.c_str());
 			}
 			if (ui::IsItemHovered()) {
-				ui::SetTooltip("%s\nFrom %s.swf%s", a_element.id.c_str(), a_element.origin.c_str(), a_element.clips ? "" : "\nNot on screen right now");
+				ui::SetTooltip("%s\nFrom %s%s", a_element.id.c_str(), a_element.origin.c_str(), a_element.clips ? "" : "\nNot on screen right now");
 			}
 
-			ui::TableNextColumn();
-			if (ui::Checkbox("##on", &a_element.choice.on)) {
-				a_manager.Changed(a_element);
-			}
-
-			ui::BeginDisabled(!a_element.choice.on);
 			ui::TableNextColumn();
 			ui::SetNextItemWidth(-1.0f);
 			int mode = static_cast<int>(a_element.choice.mode);
@@ -146,7 +138,6 @@ namespace DIUI::Menu
 			if (a_element.choice.mode == Mode::kDynamic) {
 				SituationDropdown(a_manager, a_element);
 			}
-			ui::EndDisabled();
 
 			if (open) {
 				for (const auto part : a_element.parts) {
@@ -190,9 +181,8 @@ namespace DIUI::Menu
 				if (!ui::CollapsingHeader(title.c_str(), ui::ImGuiTreeNodeFlags_DefaultOpen)) {
 					continue;
 				}
-				if (ui::BeginTable(("##table" + std::to_string(set)).c_str(), 4, ui::ImGuiTableFlags_RowBg | ui::ImGuiTableFlags_BordersInnerH)) {
+				if (ui::BeginTable(("##table" + std::to_string(set)).c_str(), 3, ui::ImGuiTableFlags_RowBg | ui::ImGuiTableFlags_BordersInnerH)) {
 					ui::TableSetupColumn("Element", ui::ImGuiTableColumnFlags_WidthStretch, 3.0f);
-					ui::TableSetupColumn("On", ui::ImGuiTableColumnFlags_WidthStretch, 0.4f);
 					ui::TableSetupColumn("Mode", ui::ImGuiTableColumnFlags_WidthStretch, 1.6f);
 					ui::TableSetupColumn("Show when", ui::ImGuiTableColumnFlags_WidthStretch, 3.0f);
 					ui::TableHeadersRow();
