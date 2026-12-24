@@ -560,7 +560,7 @@ namespace DIUI
 			return;
 		}
 		for (std::size_t i = 0; i < settings.keys.size(); ++i) {
-			if (settings.keys[i] != a_code) {
+			if (!Core::Matches(settings.keys[i], a_code)) {
 				continue;
 			}
 			for (std::size_t set = 0; set < _peeks.size(); ++set) {

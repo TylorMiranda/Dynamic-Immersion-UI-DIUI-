@@ -20,10 +20,14 @@ namespace DIUI::Menu
 		std::atomic<int> capturing{ kNotCapturing };
 		char             filter[64]{};
 
-		std::string KeyName(std::uint32_t a_code)
+		std::string KeyName(Core::Hotkey a_hotkey)
 		{
+			const auto a_code = Core::KeyOf(a_hotkey);
 			if (a_code == 0) {
 				return "Not set";
+			}
+			if (a_hotkey & Core::kModifiers) {
+				return std::string{ a_hotkey & Core::kCtrl ? "Ctrl + " : "" } + (a_hotkey & Core::kShift ? "Shift + " : "") + (a_hotkey & Core::kAlt ? "Alt + " : "") + KeyName(a_code);
 			}
 			if (a_code >= 1000) {
 				return "Gamepad " + std::to_string(a_code - 1000);
@@ -43,12 +47,13 @@ namespace DIUI::Menu
 				return false;
 			}
 			const auto code = Input::CodeOf(a_event);
-			if (code == 0 || code == 256) {  // the left click that pressed the button
+			const auto key = Core::KeyOf(code);
+			if (key == 0 || key == 256 || Core::IsModifierKey(key)) {  // 256: the left click that pressed the button
 				return false;
 			}
 			auto&      manager = Manager::Get();
 			const auto lock = manager.Lock();
-			if (code != 0x01) {  // Escape cancels
+			if (key != 0x01) {  // Escape cancels
 				manager.settings.keys[static_cast<std::size_t>(slot)] = code;
 				manager.settings.Save();
 			}
@@ -207,7 +212,7 @@ namespace DIUI::Menu
 			for (std::size_t i = 0; i < manager.settings.keys.size(); ++i) {
 				ui::PushID(static_cast<int>(i));
 				const bool waiting = capturing == static_cast<int>(i);
-				const auto label = waiting ? "Press a key (Esc cancels)"s : KeyName(manager.settings.keys[i]);
+				const auto label = waiting ? "Press a key or combination (Esc cancels)"s : KeyName(manager.settings.keys[i]);
 				if (ui::Button((label + "###key").c_str(), ui::ImVec2{ 320.0f, 0.0f })) {
 					capturing = waiting ? kNotCapturing : static_cast<int>(i);
 				}

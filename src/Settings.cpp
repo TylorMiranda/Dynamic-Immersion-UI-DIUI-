@@ -46,7 +46,7 @@ namespace DIUI
 		}
 
 		for (std::size_t i = 0; i < keys.size(); ++i) {
-			if (const auto text = ini.Get("Hotkeys", "iKey" + std::to_string(i + 1))) {
+			if (const auto text = ini.Get("Hotkeys", "iHotkey" + std::to_string(i + 1))) {
 				std::from_chars(text->data(), text->data() + text->size(), keys[i]);
 			}
 		}
@@ -75,7 +75,7 @@ namespace DIUI
 		}
 		file << "\n\n[Hotkeys]\n";
 		for (std::size_t i = 0; i < keys.size(); ++i) {
-			file << "iKey" << i + 1 << " = " << keys[i] << '\n';
+			file << "iHotkey" << i + 1 << " = " << keys[i] << '\n';
 		}
 		file << "\n[Elements]\n";
 		std::vector<std::string_view> ids;

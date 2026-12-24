@@ -2,10 +2,23 @@
 
 #include "Manager.h"
 
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#	define NOMINMAX
+#endif
+#include <windows.h>
+#undef ERROR
+
 namespace DIUI::Input
 {
 	namespace
 	{
+		Core::Hotkey Held()
+		{
+			const auto down = [](int a_key) { return (GetAsyncKeyState(a_key) & 0x8000) != 0; };
+			return (down(VK_CONTROL) ? Core::kCtrl : 0) | (down(VK_SHIFT) ? Core::kShift : 0) | (down(VK_MENU) ? Core::kAlt : 0);
+		}
+
 		bool InGameplay()
 		{
 			const auto ui = RE::UI::GetSingleton();
@@ -37,9 +50,9 @@ namespace DIUI::Input
 		}
 		switch (a_event->GetDevice()) {
 		case RE::INPUT_DEVICE::kKeyboard:
-			return button->GetIDCode();
+			return button->GetIDCode() | Held();
 		case RE::INPUT_DEVICE::kMouse:
-			return 256 + button->GetIDCode();
+			return (256 + button->GetIDCode()) | Held();
 		case RE::INPUT_DEVICE::kGamepad:
 			return 1000 + button->GetIDCode();
 		default:

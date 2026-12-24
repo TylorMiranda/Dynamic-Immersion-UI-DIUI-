@@ -2,7 +2,7 @@
 
 SKSE plugin that finds every part of the gameplay UI, vanilla or added by mods, and shows each one only when it is needed.
 
-**Status: 0.2.0, not yet built or tested in game.**
+**Status: 0.2.1, not yet built or tested in game.**
 
 ## What it does
 
@@ -17,15 +17,17 @@ SKSE plugin that finds every part of the gameplay UI, vanilla or added by mods, 
 
 | Key | Set |
 |---|---|
-| Numpad 1 | Vitals |
-| Numpad 2 | Combat |
-| Numpad 3 | Weapons and Magic |
-| Numpad 4 | Navigation |
-| Numpad 5 | Status and Character |
-| Numpad 6 | Messages and Prompts |
-| Numpad 7 | Companions |
-| Numpad 8 | Other Widgets |
-| Numpad 0 | Everything |
+| Ctrl + Numpad 1 | Vitals |
+| Ctrl + Numpad 2 | Combat |
+| Ctrl + Numpad 3 | Weapons and Magic |
+| Ctrl + Numpad 4 | Navigation |
+| Ctrl + Numpad 5 | Status and Character |
+| Ctrl + Numpad 6 | Messages and Prompts |
+| Ctrl + Numpad 7 | Companions |
+| Ctrl + Numpad 8 | Other Widgets |
+| Ctrl + Numpad 0 | Everything |
+
+Either Ctrl works. Left Ctrl is Skyrim's default sneak key, so Right Ctrl avoids sneaking by accident.
 
 ## Requirements
 

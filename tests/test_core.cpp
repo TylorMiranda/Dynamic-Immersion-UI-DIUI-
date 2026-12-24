@@ -5,6 +5,7 @@
 
 #include "Core/Catalog.h"
 #include "Core/Fade.h"
+#include "Core/Hotkey.h"
 #include "Core/Types.h"
 
 using namespace DIUI::Core;
@@ -72,6 +73,13 @@ int main()
 		CHECK(Classify("Overlay", "/MaxsuDetectionMeter", "MaxsuDetectionMeter", "").situations == Bits(kOwnerDecides));
 		CHECK(Classify("Overlay", "/Mystery", "Mystery", "").situations == Bits(kOwnerDecides));
 		CHECK(IsOffLimitsOverlay("TweenMenuOverhaul") && IsOffLimitsOverlay("CommunityShaders") && !IsOffLimitsOverlay("SpellHotbar"));
+	}
+	{  // hotkeys
+		CHECK(Matches(kCtrl | 0x4F, kCtrl | 0x4F));
+		CHECK(!Matches(kCtrl | 0x4F, 0x4F));                 // no Ctrl, no peek
+		CHECK(Matches(kCtrl | 0x4F, kCtrl | kAlt | 0x4F));   // while sprinting
+		CHECK(!Matches(kCtrl | 0x4F, kCtrl | 0x50));
+		CHECK(!Matches(0, 0) && !Matches(0, kCtrl | 0x1D));  // cleared keys stay silent
 	}
 	{  // names
 		CHECK(StableName("InfoBar_1048576") == "InfoBar_#");
