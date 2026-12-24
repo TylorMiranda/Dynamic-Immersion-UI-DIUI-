@@ -37,10 +37,19 @@ jobs:
           key: xmake-${{ runner.os }}-${{ hashFiles('xmake.lua', 'lib/commonlibsse-ng/xmake.lua') }}
 
       - name: Configure
-        run: xmake config -y -m releasedbg --skyrim_se=y --skyrim_ae=y
+        shell: pwsh
+        run: |
+          # The library's prebuilt binary is only made with VR support. DIUI is SE/AE, so build the library from source.
+          Remove-Item Env:GITHUB_ACTIONS
+          xmake config -y -m releasedbg --skyrim_se=y --skyrim_ae=y --skyrim_vr=n
+          exit $LASTEXITCODE
 
       - name: Build
-        run: xmake build -y -v DIUI
+        shell: pwsh
+        run: |
+          Remove-Item Env:GITHUB_ACTIONS
+          xmake build -y -v DIUI
+          exit $LASTEXITCODE
 
       - name: Package for MO2 and Vortex
         shell: pwsh
